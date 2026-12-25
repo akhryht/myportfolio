@@ -1,0 +1,1931 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MyPortfolio" />
+  <title>資産管理アプリ - MyPortfolio</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-base: #090d16;
+      --bg-card: #111827;
+      --bg-card-hover: #1e293b;
+      --border-color: rgba(148, 163, 184, 0.14);
+      --text-main: #f8fafc;
+      --text-sub: #94a3b8;
+      --accent: #38bdf8;
+      --profit: #f43f5e;
+      --loss: #10b981;
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #030712;
+      color: var(--text-main);
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* スマホ枠（PC表示時）とフルスクリーン（モバイル表示時）の両立 */
+    .app-shell {
+      width: 100%;
+      max-width: 480px;
+      min-height: 100vh;
+      min-height: 100dvh;
+      margin: 0 auto;
+      background-color: var(--bg-base);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 0 50px rgba(0, 0, 0, 0.8);
+    }
+
+    /* セーフエリア対応 */
+    .safe-top {
+      padding-top: max(14px, env(safe-area-inset-top));
+    }
+    .safe-bottom {
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+    }
+    .content-padding-bottom {
+      padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    }
+
+    /* カードの質感 */
+    .glass-card {
+      background: linear-gradient(145deg, rgba(17, 24, 39, 0.96), rgba(15, 23, 42, 0.88));
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+    }
+
+    /* スクロールバー非表示（横スクロール領域など） */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 画面切り替えアニメーション */
+    .tab-view {
+      animation: fadeIn 0.22s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* モーダルアニメーション */
+    .modal-sheet {
+      animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+
+    /* トースト通知 */
+    .toast-enter {
+      animation: toastFade 2.6s ease forwards;
+    }
+    @keyframes toastFade {
+      0% { opacity: 0; transform: translate(-50%, 12px); }
+      12% { opacity: 1; transform: translate(-50%, 0); }
+      85% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -8px); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ヘッダー -->
+    <header class="sticky top-0 z-30 bg-[#090d16]/85 backdrop-blur-md border-b border-slate-800/80 px-5 pb-3 safe-top flex items-center justify-between">
+      <div>
+        <p class="text-[11px] font-medium text-sky-400 tracking-wider uppercase">MyPortfolio</p>
+        <h1 id="headerTitle" class="text-lg font-bold tracking-tight text-white">ホーム</h1>
+      </div>
+      <!-- 税引前/税引後トグル（ホーム・配当画面で目立つクイック切替） -->
+      <button id="globalTaxToggle" onclick="toggleTaxMode()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800/90 border border-slate-700/80 text-slate-200 active:scale-95 transition">
+        <i data-lucide="percent" class="w-3.5 h-3.5 text-sky-400"></i>
+        <span id="globalTaxLabel">税引前</span>
+      </button>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 px-4 pt-4 content-padding-bottom overflow-y-auto">
+
+      <!-- ===================================== -->
+      <!-- 画面1: ホーム（サマリー）             -->
+      <!-- ===================================== -->
+      <section id="view-home" class="tab-view space-y-4">
+        <!-- 総資産カード -->
+        <div class="glass-card p-5 relative overflow-hidden">
+          <div class="absolute -right-10 -top-10 w-36 h-36 bg-sky-500/10 rounded-full blur-2xl pointer-events-none"></div>
+          <div class="absolute -left-10 -bottom-10 w-36 h-36 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none"></div>
+
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-medium text-slate-400">総資産評価額</span>
+            <span id="assetCountBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700/60">6銘柄</span>
+          </div>
+          <div id="homeTotalValue" class="text-3xl sm:text-4xl font-bold tracking-tight tabular-nums text-white mb-3">¥0</div>
+
+          <!-- 損益・元本グリッド -->
+          <div class="grid grid-cols-2 gap-3 pt-3 border-t border-slate-800/80">
+            <div>
+              <p class="text-[11px] text-slate-400 mb-0.5">トータル損益</p>
+              <p id="homeTotalGain" class="text-sm font-bold tabular-nums">¥0</p>
+              <p id="homeTotalGainPct" class="text-xs font-semibold tabular-nums">0.00%</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-slate-400 mb-0.5">投資元本合計</p>
+              <p id="homeTotalCost" class="text-sm font-bold tabular-nums text-slate-200">¥0</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">個別株＋投信＋現金</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 年間予想配当サマリー -->
+        <div class="glass-card p-4 flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span class="text-xs font-medium text-slate-400">年間予想配当金額</span>
+              <span id="homeDivTaxBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-medium">税引前</span>
+            </div>
+            <div id="homeAnnualDividend" class="text-2xl font-bold tabular-nums text-white">¥0</div>
+            <p class="text-[11px] text-slate-400 mt-0.5">
+              月平均 <span id="homeMonthlyAvgDividend" class="tabular-nums text-slate-200 font-medium">¥0</span>
+              ・利回り <span id="homePortfolioYield" class="tabular-nums text-amber-300 font-medium">0.00%</span>
+            </p>
+          </div>
+          <button onclick="switchTab('dividend')" class="p-3 rounded-2xl bg-slate-800/80 border border-slate-700/70 text-slate-300 active:scale-95 transition" aria-label="配当カレンダーを見る">
+            <i data-lucide="calendar-days" class="w-5 h-5 text-amber-400"></i>
+          </button>
+        </div>
+
+        <!-- ポートフォリオ構成グラフ -->
+        <div class="glass-card p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-slate-100">ポートフォリオ構成</h2>
+            <div class="inline-flex bg-slate-900/90 p-0.5 rounded-xl border border-slate-800">
+              <button id="chartBtnType" onclick="setDonutMode('type')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500/20 text-sky-300 transition">種別</button>
+              <button id="chartBtnAsset" onclick="setDonutMode('asset')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-400 transition">銘柄別</button>
+            </div>
+          </div>
+
+          <div class="relative h-52 w-full flex items-center justify-center">
+            <canvas id="portfolioDonutChart"></canvas>
+            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <span id="donutCenterLabel" class="text-[10px] text-slate-400">種別比率</span>
+              <span id="donutCenterSub" class="text-xs font-bold text-slate-100 tabular-nums mt-0.5">100%</span>
+            </div>
+          </div>
+
+          <!-- カスタム凡例 -->
+          <div id="donutLegend" class="mt-3 grid grid-cols-1 gap-1.5 text-xs"></div>
+        </div>
+
+        <!-- パフォーマンス 上位 / 下位 -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="glass-card p-3.5">
+            <div class="flex items-center gap-1.5 mb-2">
+              <i data-lucide="trending-up" class="w-3.5 h-3.5 text-rose-400"></i>
+              <span class="text-[11px] font-semibold text-slate-300">損益率 トップ</span>
+            </div>
+            <p id="topPerfName" class="text-xs font-bold text-white truncate">-</p>
+            <p id="topPerfRate" class="text-sm font-bold text-rose-400 tabular-nums mt-0.5">-</p>
+            <p id="topPerfGain" class="text-[11px] text-slate-400 tabular-nums">-</p>
+          </div>
+          <div class="glass-card p-3.5">
+            <div class="flex items-center gap-1.5 mb-2">
+              <i data-lucide="trending-down" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <span class="text-[11px] font-semibold text-slate-300">損益率 ワースト</span>
+            </div>
+            <p id="worstPerfName" class="text-xs font-bold text-white truncate">-</p>
+            <p id="worstPerfRate" class="text-sm font-bold text-emerald-400 tabular-nums mt-0.5">-</p>
+            <p id="worstPerfGain" class="text-[11px] text-slate-400 tabular-nums">-</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================== -->
+      <!-- 画面2: 分析（個別株ポートフォリオ）   -->
+      <!-- ===================================== -->
+      <section id="view-analysis" class="tab-view hidden space-y-4">
+        <!-- 配当利回りサマリー（配当金が出る個別株を分母に計算） -->
+        <div class="glass-card p-4 flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span class="text-xs font-medium text-slate-400">配当利回り（有配の個別株）</span>
+              <span id="analysisTopDivTaxBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-medium">税引前</span>
+            </div>
+            <div class="flex items-baseline gap-2">
+              <span id="analysisDivYield" class="text-2xl font-bold tabular-nums text-amber-300">0.00%</span>
+              <span id="analysisDivStockCount" class="text-[11px] text-slate-400">0銘柄対象</span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5">
+              対象評価額 <span id="analysisDivTargetValue" class="tabular-nums text-slate-200 font-medium">¥0</span>
+              ・配当 <span id="analysisTopDivTotal" class="tabular-nums text-slate-200 font-medium">¥0</span>
+            </p>
+          </div>
+          <div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
+            <i data-lucide="percent" class="w-5 h-5"></i>
+          </div>
+        </div>
+
+        <!-- 軸切り替えセグメントコントロール -->
+        <div class="glass-card p-3 space-y-2.5">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-xs font-bold text-slate-200">個別株ポートフォリオ分析</span>
+            <span id="analysisCountBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 font-semibold">0銘柄</span>
+          </div>
+          <div class="grid grid-cols-3 bg-slate-900/90 p-1 rounded-2xl border border-slate-800/80 gap-1">
+            <button data-group="company" onclick="setAnalysisGroup('company')" class="analysis-group-btn py-2 rounded-xl text-xs font-semibold bg-sky-500/20 text-sky-300 transition">企業別</button>
+            <button data-group="sector" onclick="setAnalysisGroup('sector')" class="analysis-group-btn py-2 rounded-xl text-xs font-semibold text-slate-400 transition">セクター</button>
+            <button data-group="cyclical" onclick="setAnalysisGroup('cyclical')" class="analysis-group-btn py-2 rounded-xl text-xs font-semibold text-slate-400 transition">景気影響</button>
+          </div>
+        </div>
+
+        <!-- グラフ1: 資産評価額での割合 -->
+        <div class="glass-card p-4">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>
+              <h2 class="text-sm font-bold text-slate-100">資産評価額の割合</h2>
+            </div>
+            <span id="analysisValueAxisLabel" class="text-[11px] text-slate-400">企業別</span>
+          </div>
+
+          <div class="relative h-52 w-full flex items-center justify-center">
+            <canvas id="analysisValueChart"></canvas>
+            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <span class="text-[10px] text-slate-400">個別株 評価額合計</span>
+              <span id="analysisValueCenter" class="text-sm font-bold text-slate-100 tabular-nums mt-0.5">¥0</span>
+            </div>
+          </div>
+
+          <div id="analysisValueLegend" class="mt-3 grid grid-cols-1 gap-1.5 text-xs"></div>
+        </div>
+
+        <!-- グラフ2: 年間予想配当金額での割合 -->
+        <div class="glass-card p-4">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              <h2 class="text-sm font-bold text-slate-100">年間予想配当の割合</h2>
+            </div>
+            <span id="analysisDivTaxBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-medium">税引前</span>
+          </div>
+
+          <div class="relative h-52 w-full flex items-center justify-center">
+            <canvas id="analysisDividendChart"></canvas>
+            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <span class="text-[10px] text-slate-400">個別株 配当合計</span>
+              <span id="analysisDivCenter" class="text-sm font-bold text-amber-300 tabular-nums mt-0.5">¥0</span>
+            </div>
+          </div>
+
+          <div id="analysisDivLegend" class="mt-3 grid grid-cols-1 gap-1.5 text-xs"></div>
+        </div>
+      </section>
+
+      <!-- ===================================== -->
+      <!-- 画面3: 銘柄一覧                       -->
+      <!-- ===================================== -->
+      <section id="view-holdings" class="tab-view hidden space-y-3.5">
+        <!-- 絞り込みタブ & ソート -->
+        <div class="flex flex-col gap-2.5">
+          <div class="grid grid-cols-4 bg-slate-900/90 p-1 rounded-2xl border border-slate-800/80 gap-1">
+            <button data-filter="all" onclick="setFilter('all')" class="filter-btn py-2 rounded-xl text-[11px] font-semibold bg-sky-500/20 text-sky-300 transition">すべて</button>
+            <button data-filter="個別株" onclick="setFilter('個別株')" class="filter-btn py-2 rounded-xl text-[11px] font-semibold text-slate-400 transition">個別株</button>
+            <button data-filter="投資信託" onclick="setFilter('投資信託')" class="filter-btn py-2 rounded-xl text-[11px] font-semibold text-slate-400 transition">投資信託</button>
+            <button data-filter="預金・現金" onclick="setFilter('預金・現金')" class="filter-btn py-2 rounded-xl text-[11px] font-semibold text-slate-400 transition">現金</button>
+          </div>
+
+          <div class="flex items-center justify-between px-1">
+            <span id="holdingsCountLabel" class="text-xs text-slate-400">6件表示中</span>
+            <div class="flex items-center gap-1.5">
+              <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-slate-400"></i>
+              <select id="sortSelect" onchange="renderHoldings()" class="bg-slate-900 border border-slate-700/80 text-slate-200 text-xs rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-sky-500">
+                <option value="valueDesc">評価額が高い順</option>
+                <option value="gainDesc">損益額が高い順</option>
+                <option value="gainPctDesc">損益率が高い順</option>
+                <option value="yieldDesc">配当利回りが高い順</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 銘柄カード一覧 -->
+        <div id="holdingsList" class="space-y-3"></div>
+      </section>
+
+      <!-- ===================================== -->
+      <!-- 画面3: 配当カレンダー                 -->
+      <!-- ===================================== -->
+      <section id="view-dividend" class="tab-view hidden space-y-4">
+        <!-- 配当サマリー -->
+        <div class="glass-card p-4 flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="text-xs font-medium text-slate-400">年間合計予想配当</span>
+              <span id="divTaxBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-medium">税引前</span>
+            </div>
+            <div id="divTotalYear" class="text-2xl font-bold tabular-nums text-white">¥0</div>
+            <p class="text-[11px] text-slate-400 mt-0.5">日本株の税率20.315%で簡易計算しています</p>
+          </div>
+          <button onclick="toggleTaxMode()" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-sky-300 active:scale-95 transition">
+            切替
+          </button>
+        </div>
+
+        <!-- 月別棒グラフ -->
+        <div class="glass-card p-4">
+          <h2 class="text-sm font-bold text-slate-100 mb-3">月別 予想配当グラフ (1月〜12月)</h2>
+          <div class="h-56 w-full">
+            <canvas id="dividendBarChart"></canvas>
+          </div>
+        </div>
+
+        <!-- 月別内訳リスト -->
+        <div class="space-y-2.5">
+          <h2 class="text-xs font-semibold text-slate-400 px-1 uppercase tracking-wider">月別の受け取り内訳</h2>
+          <div id="dividendMonthList" class="space-y-2.5"></div>
+        </div>
+      </section>
+
+      <!-- ===================================== -->
+      <!-- 画面4: 登録・設定                     -->
+      <!-- ===================================== -->
+      <section id="view-settings" class="tab-view hidden space-y-4">
+        <!-- 新規銘柄登録フォーム -->
+        <div class="glass-card p-4">
+          <div class="flex items-center gap-2 mb-3.5">
+            <i data-lucide="plus-circle" class="w-4 h-4 text-sky-400"></i>
+            <h2 class="text-sm font-bold text-white">新規銘柄を追加</h2>
+          </div>
+
+          <form id="addAssetForm" onsubmit="handleAddAsset(event)" class="space-y-3">
+            <div class="grid grid-cols-3 gap-2.5">
+              <div class="col-span-2">
+                <label class="block text-[11px] text-slate-400 mb-1">銘柄名 *</label>
+                <input type="text" id="addName" required placeholder="例: トヨタ自動車" class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">コード *</label>
+                <input type="text" id="addCode" required placeholder="7203" class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">種別</label>
+              <select id="addType" onchange="updateFormHints('add')" class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+                <option value="個別株">個別株</option>
+                <option value="投資信託">投資信託</option>
+                <option value="預金・現金">預金・現金</option>
+              </select>
+            </div>
+
+            <!-- 個別株用: セクター & 景気影響 -->
+            <div id="addStockMetaRow" class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">セクター</label>
+                <select id="addSector" class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-2 text-sm text-white focus:outline-none focus:border-sky-500"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">景気影響</label>
+                <select id="addCyclical" class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+                  <option value="景気敏感">景気敏感</option>
+                  <option value="ディフェンシブ">ディフェンシブ</option>
+                  <option value="中立">中立</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5">
+              <div id="addSharesCol">
+                <label id="addSharesLabel" class="block text-[11px] text-slate-400 mb-1">保有数(株)</label>
+                <input type="number" step="any" min="0" id="addShares" required placeholder="100" class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-sky-500" />
+              </div>
+              <div id="addAvgCostCol">
+                <label class="block text-[11px] text-slate-400 mb-1">取得単価</label>
+                <input type="number" step="any" min="0" id="addAvgCost" required placeholder="2500" class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-sky-500" />
+              </div>
+              <div id="addCurrentPriceCol">
+                <label class="block text-[11px] text-slate-400 mb-1">現在値</label>
+                <input type="number" step="any" min="0" id="addCurrentPrice" required placeholder="2800" class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-2.5 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-sky-500" />
+              </div>
+            </div>
+            <p id="addHintText" class="text-[11px] text-slate-500">※ 評価額は「保有数 × 現在値」で自動計算されます。</p>
+
+            <div id="addDividendRow" class="space-y-3">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">年間1株配当 (円・任意)</label>
+                <input type="number" step="any" min="0" id="addDividend" value="0" placeholder="0" class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-sky-500" />
+              </div>
+
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1.5">配当受け取り月 (複数選択可)</label>
+                <div id="addMonthsGrid" class="grid grid-cols-6 gap-1.5"></div>
+              </div>
+            </div>
+
+            <button type="submit" class="w-full mt-2 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm active:scale-[0.98] transition shadow-lg shadow-sky-500/20">
+              ポートフォリオに追加
+            </button>
+          </form>
+        </div>
+
+        <!-- Googleスプレッドシート連携 -->
+        <div class="glass-card p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="sheet" class="w-4 h-4 text-emerald-400"></i>
+              <h2 class="text-sm font-bold text-white">Googleスプレッドシート連携</h2>
+            </div>
+            <span id="sheetSyncBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700/70">未連携</span>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            スプレッドシートを「ウェブに公開 → CSV形式」で発行したURLを貼り付けると、ワンタップで最新データを同期できます。
+          </p>
+
+          <div class="space-y-2">
+            <label class="block text-[11px] text-slate-400">公開CSVのURL</label>
+            <input type="url" id="sheetCsvUrlInput" placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv" class="w-full bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button type="button" onclick="syncFromGoogleSheet()" id="sheetSyncBtn" class="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-xs font-bold text-emerald-300 active:scale-95 transition">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              今すぐ同期
+            </button>
+            <button type="button" onclick="downloadTemplateCSV()" class="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 active:scale-95 transition">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-sky-400"></i>
+              ひな形CSV
+            </button>
+          </div>
+
+          <div class="flex items-center justify-between text-[10px] text-slate-500 pt-1">
+            <span id="sheetLastSyncText">最終同期: なし</span>
+            <button type="button" onclick="toggleSheetGuide()" class="text-sky-400 underline">設定手順を見る</button>
+          </div>
+
+          <!-- 折りたたみ設定手順 -->
+          <div id="sheetGuideBox" class="hidden rounded-xl bg-slate-900/90 border border-slate-800 p-3 text-[11px] text-slate-300 space-y-1.5 leading-relaxed">
+            <p class="font-bold text-white">かんたん3ステップ</p>
+            <p>1. 上の「ひな形CSV」をダウンロードし、Googleスプレッドシートに読み込む（または同じ列名で表を作成）。</p>
+            <p>2. 左上の「ファイル」→「共有」→「ウェブに公開」を開く。</p>
+            <p>3. 形式を「カンマ区切り値 (.csv)」にして公開し、出てきたURLを上に貼り付けて「今すぐ同期」をタップ！</p>
+            <p class="text-[10px] text-slate-400 pt-1">※ 配当月は「6|12」のように | 区切り（または半角スペース区切り）で入力してください。</p>
+          </div>
+        </div>
+
+        <!-- バックアップ・データ管理 -->
+        <div class="glass-card p-4 space-y-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="database" class="w-4 h-4 text-emerald-400"></i>
+            <h2 class="text-sm font-bold text-white">データ管理・バックアップ</h2>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            データはこの端末のブラウザ（localStorage）に自動保存されます。機種変更や万が一のデータ消失に備えてJSON形式で書き出しできます。
+          </p>
+
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button onclick="exportJSON()" class="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-100 active:scale-95 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5 text-sky-400"></i>
+              JSON書き出し
+            </button>
+            <label class="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-100 active:scale-95 transition cursor-pointer">
+              <i data-lucide="upload" class="w-3.5 h-3.5 text-emerald-400"></i>
+              JSON読み込み
+              <input type="file" accept=".json,application/json" onchange="importJSON(event)" class="hidden" />
+            </label>
+          </div>
+
+          <div class="pt-2 border-t border-slate-800">
+            <button onclick="openResetModal()" class="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-400 active:scale-95 transition">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              初期ダミーデータにリセット
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 下部固定タブバー -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-30 bg-[#090d16]/90 backdrop-blur-lg border-t border-slate-800/80 safe-bottom">
+      <div class="grid grid-cols-5 px-1 pt-2">
+        <button data-tab="home" onclick="switchTab('home')" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-sky-400 transition">
+          <i data-lucide="home" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">ホーム</span>
+        </button>
+        <button data-tab="analysis" onclick="switchTab('analysis')" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-slate-400 transition">
+          <i data-lucide="pie-chart" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">分析</span>
+        </button>
+        <button data-tab="holdings" onclick="switchTab('holdings')" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-slate-400 transition">
+          <i data-lucide="list" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">銘柄一覧</span>
+        </button>
+        <button data-tab="dividend" onclick="switchTab('dividend')" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-slate-400 transition">
+          <i data-lucide="calendar-days" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">配当</span>
+        </button>
+        <button data-tab="settings" onclick="switchTab('settings')" class="nav-btn flex flex-col items-center gap-1 py-1.5 text-slate-400 transition">
+          <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">登録・設定</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- ===================================== -->
+    <!-- モーダル: 銘柄編集・削除              -->
+    <!-- ===================================== -->
+    <div id="editModal" class="hidden fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-sm">
+      <div class="modal-sheet w-full max-w-[480px] bg-[#0f172a] border-t border-slate-700/80 rounded-t-3xl p-5 max-h-[90vh] overflow-y-auto safe-bottom">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-base font-bold text-white">銘柄の編集</h3>
+          <button onclick="closeEditModal()" class="p-1.5 rounded-full bg-slate-800 text-slate-400 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <form id="editAssetForm" onsubmit="handleUpdateAsset(event)" class="space-y-3">
+          <input type="hidden" id="editId" />
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="col-span-2">
+              <label class="block text-[11px] text-slate-400 mb-1">銘柄名 *</label>
+              <input type="text" id="editName" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">コード *</label>
+              <input type="text" id="editCode" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">種別</label>
+            <select id="editType" onchange="updateFormHints('edit')" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+              <option value="個別株">個別株</option>
+              <option value="投資信託">投資信託</option>
+              <option value="預金・現金">預金・現金</option>
+            </select>
+          </div>
+
+          <div id="editStockMetaRow" class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">セクター</label>
+              <select id="editSector" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white focus:outline-none focus:border-sky-500"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">景気影響</label>
+              <select id="editCyclical" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+                <option value="景気敏感">景気敏感</option>
+                <option value="ディフェンシブ">ディフェンシブ</option>
+                <option value="中立">中立</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div id="editSharesCol">
+              <label id="editSharesLabel" class="block text-[11px] text-slate-400 mb-1">保有数</label>
+              <input type="number" step="any" min="0" id="editShares" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-sky-500" />
+            </div>
+            <div id="editAvgCostCol">
+              <label class="block text-[11px] text-slate-400 mb-1">取得単価</label>
+              <input type="number" step="any" min="0" id="editAvgCost" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-sky-500" />
+            </div>
+            <div id="editCurrentPriceCol">
+              <label class="block text-[11px] text-slate-400 mb-1">現在値</label>
+              <input type="number" step="any" min="0" id="editCurrentPrice" required class="w-full bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-sky-500" />
+            </div>
+          </div>
+
+          <div id="editDividendRow" class="space-y-3">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">年間1株配当 (円)</label>
+              <input type="number" step="any" min="0" id="editDividend" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white tabular-nums focus:outline-none focus:border-sky-500" />
+            </div>
+
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1.5">配当受け取り月</label>
+              <div id="editMonthsGrid" class="grid grid-cols-6 gap-1.5"></div>
+            </div>
+          </div>
+
+          <div class="flex gap-2.5 pt-2">
+            <button type="button" onclick="deleteCurrentAsset()" class="px-4 py-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 text-sm font-semibold active:scale-95 transition">
+              削除
+            </button>
+            <button type="submit" class="flex-1 py-3 rounded-xl bg-sky-500 text-slate-950 font-bold text-sm active:scale-95 transition">
+              変更を保存
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ===================================== -->
+    <!-- モーダル: 初期化確認                  -->
+    <!-- ===================================== -->
+    <div id="resetModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-5">
+      <div class="w-full max-w-xs bg-[#0f172a] border border-slate-700/80 rounded-2xl p-5 text-center space-y-4">
+        <div class="mx-auto w-11 h-11 rounded-full bg-rose-500/15 flex items-center justify-center">
+          <i data-lucide="alert-triangle" class="w-5 h-5 text-rose-400"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-white mb-1">データを初期化しますか？</h3>
+          <p class="text-xs text-slate-400 leading-relaxed">現在登録されているデータは消去され、最初のダミーデータ（6銘柄）に戻ります。</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="closeResetModal()" class="py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold">キャンセル</button>
+          <button onclick="confirmResetData()" class="py-2.5 rounded-xl bg-rose-500 text-white text-xs font-bold">初期化する</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- トーストコンテナ -->
+    <div id="toastContainer" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none"></div>
+  </div>
+
+  <script>
+    // =====================================================
+    // 定数 & 初期ダミーデータ
+    // =====================================================
+    const STORAGE_KEY = 'myportfolio_jp_assets_v2';
+    const SHEET_URL_KEY = 'myportfolio_sheet_csv_url';
+    const SHEET_SYNC_AT_KEY = 'myportfolio_sheet_last_sync';
+    const TAX_RATE = 0.20315; // 日本株の配当課税（20.315%）
+
+    const SECTORS = [
+      '輸送用機器', '情報・通信業', '銀行業', '卸売業',
+      '医薬品', '食料品', '電気機器', 'その他金融業', 'その他'
+    ];
+
+    const CYCLICAL_COLORS = {
+      '景気敏感': '#f59e0b',
+      'ディフェンシブ': '#10b981',
+      '中立': '#38bdf8'
+    };
+
+    const DEFAULT_ASSETS = [
+      {
+        id: 'asset-7203',
+        code: '7203',
+        name: 'トヨタ自動車',
+        type: '個別株',
+        sector: '輸送用機器',
+        cyclical: '景気敏感',
+        shares: 200,
+        avgCost: 2450,
+        currentPrice: 2850,
+        dividendPerShare: 90,
+        dividendMonths: [5, 11]
+      },
+      {
+        id: 'asset-8306',
+        code: '8306',
+        name: '三菱UFJフィナンシャルG',
+        type: '個別株',
+        sector: '銀行業',
+        cyclical: '景気敏感',
+        shares: 300,
+        avgCost: 1100,
+        currentPrice: 1850,
+        dividendPerShare: 60,
+        dividendMonths: [6, 12]
+      },
+      {
+        id: 'asset-9432',
+        code: '9432',
+        name: 'NTT',
+        type: '個別株',
+        sector: '情報・通信業',
+        cyclical: 'ディフェンシブ',
+        shares: 1500,
+        avgCost: 155,
+        currentPrice: 162,
+        dividendPerShare: 5.2,
+        dividendMonths: [6, 12]
+      },
+      {
+        id: 'asset-8058',
+        code: '8058',
+        name: '三菱商事',
+        type: '個別株',
+        sector: '卸売業',
+        cyclical: '景気敏感',
+        shares: 100,
+        avgCost: 2300,
+        currentPrice: 2950,
+        dividendPerShare: 100,
+        dividendMonths: [6, 12]
+      },
+      {
+        id: 'asset-4502',
+        code: '4502',
+        name: '武田薬品工業',
+        type: '個別株',
+        sector: '医薬品',
+        cyclical: 'ディフェンシブ',
+        shares: 100,
+        avgCost: 4100,
+        currentPrice: 4320,
+        dividendPerShare: 196,
+        dividendMonths: [6, 12]
+      },
+      {
+        id: 'asset-9433',
+        code: '9433',
+        name: 'KDDI',
+        type: '個別株',
+        sector: '情報・通信業',
+        cyclical: 'ディフェンシブ',
+        shares: 100,
+        avgCost: 4200,
+        currentPrice: 4850,
+        dividendPerShare: 145,
+        dividendMonths: [6, 12]
+      },
+      {
+        id: 'asset-eMAXIS',
+        code: 'eMAXIS',
+        name: 'eMAXIS Slim 全世界株式',
+        type: '投資信託',
+        sector: '',
+        cyclical: '',
+        shares: 1500000,
+        avgCost: 1.0,
+        currentPrice: 1.24,
+        dividendPerShare: 0,
+        dividendMonths: []
+      },
+      {
+        id: 'asset-eMAXIS_SP',
+        code: 'eMAXIS_SP',
+        name: 'eMAXIS Slim 米国株式(S&P500)',
+        type: '投資信託',
+        sector: '',
+        cyclical: '',
+        shares: 1000000,
+        avgCost: 1.0,
+        currentPrice: 1.32,
+        dividendPerShare: 0,
+        dividendMonths: []
+      },
+      {
+        id: 'asset-cash-1',
+        code: 'CASH',
+        name: '証券口座 待機資金・預金',
+        type: '預金・現金',
+        sector: '',
+        cyclical: '',
+        shares: 500000,
+        avgCost: 1,
+        currentPrice: 1,
+        dividendPerShare: 0,
+        dividendMonths: []
+      }
+    ];
+
+    // =====================================================
+    // アプリケーション状態
+    // =====================================================
+    let assets = [];
+    let currentTab = 'home';
+    let currentFilter = 'all';
+    let donutMode = 'type'; // 'type' | 'asset'
+    let analysisGroup = 'company'; // 'company' | 'sector' | 'cyclical'
+    let afterTax = false;   // false: 税引前, true: 税引後
+    let donutChart = null;
+    let barChart = null;
+    let analysisValueChart = null;
+    let analysisDividendChart = null;
+
+    const PALETTE = [
+      '#38bdf8', '#10b981', '#f59e0b', '#a855f7',
+      '#f43f5e', '#14b8a6', '#6366f1', '#ec4899',
+      '#84cc16', '#f97316', '#06b6d4', '#eab308'
+    ];
+
+    function loadAssets() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            assets = parsed;
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('loadAssets error:', e);
+      }
+      assets = JSON.parse(JSON.stringify(DEFAULT_ASSETS));
+      saveAssets();
+    }
+
+    function saveAssets() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(assets));
+      } catch (e) {
+        console.warn('saveAssets error:', e);
+      }
+    }
+
+    function fmtYen(num) {
+      const val = Math.round(Number(num) || 0);
+      return '¥' + val.toLocaleString('ja-JP');
+    }
+
+    function fmtSignedYen(num) {
+      const val = Math.round(Number(num) || 0);
+      const sign = val > 0 ? '+' : '';
+      return sign + '¥' + val.toLocaleString('ja-JP');
+    }
+
+    function fmtPct(num) {
+      const val = Number(num) || 0;
+      const sign = val > 0 ? '+' : '';
+      return sign + val.toFixed(2) + '%';
+    }
+
+    function calcAssetMetrics(a) {
+      const shares = Number(a.shares) || 0;
+      const avgCost = Number(a.avgCost) || 0;
+      const currentPrice = Number(a.currentPrice) || 0;
+      const dps = Number(a.dividendPerShare) || 0;
+
+      const cost = shares * avgCost;
+      const value = shares * currentPrice;
+      const gain = value - cost;
+      const gainPct = cost > 0 ? (gain / cost) * 100 : 0;
+
+      const grossAnnualDiv = shares * dps;
+      const annualDiv = afterTax ? grossAnnualDiv * (1 - TAX_RATE) : grossAnnualDiv;
+      const yieldPct = value > 0 ? (annualDiv / value) * 100 : 0;
+
+      return { cost, value, gain, gainPct, grossAnnualDiv, annualDiv, yieldPct };
+    }
+
+    // =====================================================
+    // 初期化 & ナビゲーション・共通トグル
+    // =====================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadAssets();
+      loadSheetSettingsUI();
+      buildSectorSelect('addSector');
+      buildSectorSelect('editSector');
+      buildMonthCheckboxes('addMonthsGrid', 'addMonth');
+      buildMonthCheckboxes('editMonthsGrid', 'editMonth');
+      updateFormHints('add');
+      lucide.createIcons();
+      renderAll();
+    });
+
+    const TAB_TITLES = {
+      home: 'ホーム',
+      analysis: '個別株分析',
+      holdings: '銘柄一覧',
+      dividend: '配当カレンダー',
+      settings: '登録・設定'
+    };
+
+    function switchTab(tabName) {
+      currentTab = tabName;
+      document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById('view-' + tabName);
+      if (target) target.classList.remove('hidden');
+
+      document.getElementById('headerTitle').textContent = TAB_TITLES[tabName] || 'MyPortfolio';
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.classList.toggle('text-sky-400', isActive);
+        btn.classList.toggle('text-slate-400', !isActive);
+      });
+
+      // グラフ描画の再調整
+      if (tabName === 'home') renderHome();
+      if (tabName === 'analysis') renderAnalysis();
+      if (tabName === 'holdings') renderHoldings();
+      if (tabName === 'dividend') renderDividend();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function toggleTaxMode() {
+      afterTax = !afterTax;
+      const label = afterTax ? '税引後' : '税引前';
+      document.getElementById('globalTaxLabel').textContent = label;
+      document.getElementById('homeDivTaxBadge').textContent = label;
+      document.getElementById('divTaxBadge').textContent = label;
+      const analysisTaxBadge = document.getElementById('analysisDivTaxBadge');
+      if (analysisTaxBadge) analysisTaxBadge.textContent = label;
+      const analysisTopTaxBadge = document.getElementById('analysisTopDivTaxBadge');
+      if (analysisTopTaxBadge) analysisTopTaxBadge.textContent = label;
+      renderAll();
+      showToast(`配当表示を「${label}」に切り替えました`);
+    }
+
+    function renderAll() {
+      renderHome();
+      renderAnalysis();
+      renderHoldings();
+      renderDividend();
+      lucide.createIcons();
+    }
+
+    // =====================================================
+    // 画面1: ホーム（サマリー）描画
+    // =====================================================
+    function setDonutMode(mode) {
+      donutMode = mode;
+      const btnType = document.getElementById('chartBtnType');
+      const btnAsset = document.getElementById('chartBtnAsset');
+      if (mode === 'type') {
+        btnType.className = 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500/20 text-sky-300 transition';
+        btnAsset.className = 'px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-400 transition';
+      } else {
+        btnType.className = 'px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-400 transition';
+        btnAsset.className = 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500/20 text-sky-300 transition';
+      }
+      renderHome();
+    }
+
+    function renderHome() {
+      let totalValue = 0;
+      let totalCost = 0;
+      let totalAnnualDiv = 0;
+
+      const metricsList = assets.map(a => {
+        const m = calcAssetMetrics(a);
+        totalValue += m.value;
+        totalCost += m.cost;
+        totalAnnualDiv += m.annualDiv;
+        return { asset: a, ...m };
+      });
+
+      const totalGain = totalValue - totalCost;
+      const totalGainPct = totalCost > 0 ? (totalGain / totalCost) * 100 : 0;
+      const portfolioYield = totalValue > 0 ? (totalAnnualDiv / totalValue) * 100 : 0;
+
+      document.getElementById('assetCountBadge').textContent = `${assets.length}銘柄`;
+      document.getElementById('homeTotalValue').textContent = fmtYen(totalValue);
+      document.getElementById('homeTotalCost').textContent = fmtYen(totalCost);
+
+      const gainEl = document.getElementById('homeTotalGain');
+      const gainPctEl = document.getElementById('homeTotalGainPct');
+      const colorClass = totalGain >= 0 ? 'text-rose-400' : 'text-emerald-400';
+      gainEl.textContent = fmtSignedYen(totalGain);
+      gainEl.className = `text-sm font-bold tabular-nums ${colorClass}`;
+      gainPctEl.textContent = fmtPct(totalGainPct);
+      gainPctEl.className = `text-xs font-semibold tabular-nums ${colorClass}`;
+
+      document.getElementById('homeAnnualDividend').textContent = fmtYen(totalAnnualDiv);
+      document.getElementById('homeMonthlyAvgDividend').textContent = fmtYen(totalAnnualDiv / 12);
+      document.getElementById('homePortfolioYield').textContent = portfolioYield.toFixed(2) + '%';
+
+      // トップ / ワースト
+      if (metricsList.length > 0) {
+        const sortedByPct = [...metricsList].sort((a, b) => b.gainPct - a.gainPct);
+        const top = sortedByPct[0];
+        const worst = sortedByPct[sortedByPct.length - 1];
+
+        document.getElementById('topPerfName').textContent = top.asset.name;
+        document.getElementById('topPerfRate').textContent = fmtPct(top.gainPct);
+        document.getElementById('topPerfRate').className = `text-sm font-bold tabular-nums mt-0.5 ${top.gainPct >= 0 ? 'text-rose-400' : 'text-emerald-400'}`;
+        document.getElementById('topPerfGain').textContent = fmtSignedYen(top.gain);
+
+        document.getElementById('worstPerfName').textContent = worst.asset.name;
+        document.getElementById('worstPerfRate').textContent = fmtPct(worst.gainPct);
+        document.getElementById('worstPerfRate').className = `text-sm font-bold tabular-nums mt-0.5 ${worst.gainPct >= 0 ? 'text-rose-400' : 'text-emerald-400'}`;
+        document.getElementById('worstPerfGain').textContent = fmtSignedYen(worst.gain);
+      } else {
+        document.getElementById('topPerfName').textContent = '-';
+        document.getElementById('topPerfRate').textContent = '-';
+        document.getElementById('topPerfGain').textContent = '-';
+        document.getElementById('worstPerfName').textContent = '-';
+        document.getElementById('worstPerfRate').textContent = '-';
+        document.getElementById('worstPerfGain').textContent = '-';
+      }
+
+      // ドーナツグラフ
+      let entries = [];
+      if (donutMode === 'type') {
+        document.getElementById('donutCenterLabel').textContent = '種別比率';
+        const map = { '個別株': 0, '投資信託': 0, '預金・現金': 0 };
+        metricsList.forEach(m => {
+          map[m.asset.type] = (map[m.asset.type] || 0) + m.value;
+        });
+        const typeColors = {
+          '個別株': '#38bdf8',
+          '投資信託': '#10b981',
+          '預金・現金': '#a855f7'
+        };
+        entries = Object.entries(map)
+          .filter(([, v]) => v > 0)
+          .map(([label, value]) => ({
+            label,
+            value,
+            color: typeColors[label] || '#94a3b8'
+          }));
+      } else {
+        document.getElementById('donutCenterLabel').textContent = '銘柄比率';
+        entries = [...metricsList]
+          .sort((a, b) => b.value - a.value)
+          .map((m, i) => ({
+            label: m.asset.name,
+            value: m.value,
+            color: PALETTE[i % PALETTE.length]
+          }));
+      }
+
+      const ctx = document.getElementById('portfolioDonutChart');
+      if (ctx) {
+        if (donutChart) donutChart.destroy();
+        donutChart = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: entries.map(e => e.label),
+            datasets: [{
+              data: entries.map(e => Math.round(e.value)),
+              backgroundColor: entries.map(e => e.color),
+              borderColor: '#090d16',
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '66%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#0f172a',
+                borderColor: '#334155',
+                borderWidth: 1,
+                callbacks: {
+                  label: (c) => {
+                    const pct = totalValue > 0 ? ((c.raw / totalValue) * 100).toFixed(1) : '0.0';
+                    return ` ${fmtYen(c.raw)} (${pct}%)`;
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      const legendEl = document.getElementById('donutLegend');
+      if (legendEl) {
+        legendEl.innerHTML = entries.map(e => {
+          const pct = totalValue > 0 ? ((e.value / totalValue) * 100).toFixed(1) : '0.0';
+          return `
+            <div class="flex items-center justify-between gap-2 px-1">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${e.color}"></span>
+                <span class="text-slate-300 truncate">${e.label}</span>
+              </div>
+              <div class="text-right shrink-0 tabular-nums">
+                <span class="text-slate-200 font-semibold">${pct}%</span>
+                <span class="text-slate-500 text-[10px] ml-1">${fmtYen(e.value)}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // =====================================================
+    // 画面2: 分析（個別株ポートフォリオ）描画
+    // =====================================================
+    function setAnalysisGroup(group) {
+      analysisGroup = group;
+      document.querySelectorAll('.analysis-group-btn').forEach(btn => {
+        const isActive = btn.dataset.group === group;
+        btn.className = isActive
+          ? 'analysis-group-btn py-2 rounded-xl text-xs font-semibold bg-sky-500/20 text-sky-300 transition'
+          : 'analysis-group-btn py-2 rounded-xl text-xs font-semibold text-slate-400 transition';
+      });
+      renderAnalysis();
+    }
+
+    function renderAnalysis() {
+      const stocks = assets.filter(a => a.type === '個別株');
+      document.getElementById('analysisCountBadge').textContent = `${stocks.length}銘柄`;
+
+      const axisLabels = {
+        company: '企業別',
+        sector: 'セクター別',
+        cyclical: '景気影響別'
+      };
+      document.getElementById('analysisValueAxisLabel').textContent = axisLabels[analysisGroup] || '';
+
+      const groupMap = new Map();
+      let totalVal = 0;
+      let totalDiv = 0;
+      let divTargetVal = 0;
+      let divStockCount = 0;
+
+      stocks.forEach(a => {
+        const m = calcAssetMetrics(a);
+        totalVal += m.value;
+        totalDiv += m.annualDiv;
+        if (m.grossAnnualDiv > 0) {
+          divTargetVal += m.value;
+          divStockCount += 1;
+        }
+
+        let key = a.name;
+        if (analysisGroup === 'sector') key = a.sector || 'その他';
+        if (analysisGroup === 'cyclical') key = a.cyclical || '中立';
+
+        const prev = groupMap.get(key) || { label: key, value: 0, div: 0 };
+        prev.value += m.value;
+        prev.div += m.annualDiv;
+        groupMap.set(key, prev);
+      });
+
+      const divYield = divTargetVal > 0 ? (totalDiv / divTargetVal) * 100 : 0;
+      const yieldEl = document.getElementById('analysisDivYield');
+      if (yieldEl) {
+        yieldEl.textContent = divYield.toFixed(2) + '%';
+        document.getElementById('analysisDivStockCount').textContent = `${divStockCount}銘柄対象`;
+        document.getElementById('analysisDivTargetValue').textContent = fmtYen(divTargetVal);
+        document.getElementById('analysisTopDivTotal').textContent = fmtYen(totalDiv);
+      }
+
+      const entries = Array.from(groupMap.values())
+        .sort((a, b) => b.value - a.value)
+        .map((item, idx) => ({
+          ...item,
+          color: analysisGroup === 'cyclical'
+            ? (CYCLICAL_COLORS[item.label] || PALETTE[idx % PALETTE.length])
+            : PALETTE[idx % PALETTE.length]
+        }));
+
+      document.getElementById('analysisValueCenter').textContent = fmtYen(totalVal);
+      document.getElementById('analysisDivCenter').textContent = fmtYen(totalDiv);
+
+      // 評価額ドーナツ
+      const valCtx = document.getElementById('analysisValueChart');
+      if (valCtx) {
+        if (analysisValueChart) analysisValueChart.destroy();
+        analysisValueChart = new Chart(valCtx, {
+          type: 'doughnut',
+          data: {
+            labels: entries.map(e => e.label),
+            datasets: [{
+              data: entries.map(e => Math.round(e.value)),
+              backgroundColor: entries.map(e => e.color),
+              borderColor: '#090d16',
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '66%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#0f172a',
+                borderColor: '#334155',
+                borderWidth: 1,
+                callbacks: {
+                  label: (c) => {
+                    const pct = totalVal > 0 ? ((c.raw / totalVal) * 100).toFixed(1) : '0.0';
+                    return ` ${fmtYen(c.raw)} (${pct}%)`;
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      document.getElementById('analysisValueLegend').innerHTML = entries.map(e => {
+        const pct = totalVal > 0 ? ((e.value / totalVal) * 100).toFixed(1) : '0.0';
+        return `
+          <div class="flex items-center justify-between gap-2 px-1">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${e.color}"></span>
+              <span class="text-slate-300 truncate">${e.label}</span>
+            </div>
+            <div class="text-right shrink-0 tabular-nums">
+              <span class="text-slate-200 font-semibold">${pct}%</span>
+              <span class="text-slate-500 text-[10px] ml-1">${fmtYen(e.value)}</span>
+            </div>
+          </div>
+        `;
+      }).join('') || `<p class="text-center text-slate-400 text-xs py-2">個別株が登録されていません。</p>`;
+
+      // 配当ドーナツ（色は評価額グラフと統一）
+      const divEntries = entries.filter(e => e.div > 0);
+      const divCtx = document.getElementById('analysisDividendChart');
+      if (divCtx) {
+        if (analysisDividendChart) analysisDividendChart.destroy();
+        analysisDividendChart = new Chart(divCtx, {
+          type: 'doughnut',
+          data: {
+            labels: divEntries.map(e => e.label),
+            datasets: [{
+              data: divEntries.map(e => Math.round(e.div)),
+              backgroundColor: divEntries.map(e => e.color),
+              borderColor: '#090d16',
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '66%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#0f172a',
+                borderColor: '#334155',
+                borderWidth: 1,
+                callbacks: {
+                  label: (c) => {
+                    const pct = totalDiv > 0 ? ((c.raw / totalDiv) * 100).toFixed(1) : '0.0';
+                    return ` ${fmtYen(c.raw)} (${pct}%)`;
+                  }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      document.getElementById('analysisDivLegend').innerHTML = [...divEntries]
+        .sort((a, b) => b.div - a.div)
+        .map(e => {
+          const pct = totalDiv > 0 ? ((e.div / totalDiv) * 100).toFixed(1) : '0.0';
+          return `
+            <div class="flex items-center justify-between gap-2 px-1">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${e.color}"></span>
+                <span class="text-slate-300 truncate">${e.label}</span>
+              </div>
+              <div class="text-right shrink-0 tabular-nums">
+                <span class="text-amber-300 font-semibold">${pct}%</span>
+                <span class="text-slate-500 text-[10px] ml-1">${fmtYen(e.div)}</span>
+              </div>
+            </div>
+          `;
+        }).join('') || `<p class="text-center text-slate-400 text-xs py-2">配当予定のある個別株がありません。</p>`;
+    }
+
+    // =====================================================
+    // 画面3: 銘柄一覧描画
+    // =====================================================
+    function setFilter(filter) {
+      currentFilter = filter;
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        const isActive = btn.dataset.filter === filter;
+        btn.className = isActive
+          ? 'filter-btn py-2 rounded-xl text-[11px] font-semibold bg-sky-500/20 text-sky-300 transition'
+          : 'filter-btn py-2 rounded-xl text-[11px] font-semibold text-slate-400 transition';
+      });
+      renderHoldings();
+    }
+
+    function renderHoldings() {
+      const sortKey = document.getElementById('sortSelect').value;
+      const filtered = assets
+        .filter(a => currentFilter === 'all' || a.type === currentFilter)
+        .map(a => ({ asset: a, ...calcAssetMetrics(a) }));
+
+      filtered.sort((a, b) => {
+        if (sortKey === 'gainDesc') return b.gain - a.gain;
+        if (sortKey === 'gainPctDesc') return b.gainPct - a.gainPct;
+        if (sortKey === 'yieldDesc') return b.yieldPct - a.yieldPct;
+        return b.value - a.value;
+      });
+
+      document.getElementById('holdingsCountLabel').textContent = `${filtered.length}件表示中`;
+      const listEl = document.getElementById('holdingsList');
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="glass-card p-6 text-center text-slate-400 text-xs">該当する銘柄がありません。</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(({ asset, value, gain, gainPct, annualDiv, yieldPct }) => {
+        const isProfit = gain >= 0;
+        const gainColor = isProfit ? 'text-rose-400' : 'text-emerald-400';
+        const isStock = asset.type === '個別株';
+        const isCash = asset.type === '預金・現金';
+        const typeBadge = isStock
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-medium">個別株</span>`
+          : isCash
+            ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 font-medium">預金・現金</span>`
+            : `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-medium">投資信託</span>`;
+        const sectorBadge = (isStock && asset.sector)
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700/70">${asset.sector}</span>`
+          : '';
+        const cyclicalBadge = (isStock && asset.cyclical)
+          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300/90 border border-slate-700/70">${asset.cyclical}</span>`
+          : '';
+
+        return `
+          <div onclick="openEditModal('${asset.id}')" class="glass-card p-4 active:scale-[0.99] transition cursor-pointer">
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  ${typeBadge}
+                  <span class="text-[10px] text-slate-400 font-mono">${asset.code}</span>
+                  ${sectorBadge}
+                  ${cyclicalBadge}
+                </div>
+                <h3 class="text-sm font-bold text-white truncate">${asset.name}</h3>
+              </div>
+              <div class="text-right shrink-0">
+                <p class="text-sm font-bold text-white tabular-nums">${fmtYen(value)}</p>
+                ${isCash
+                  ? `<p class="text-[11px] font-medium text-slate-400">安全資産</p>`
+                  : `<p class="text-[11px] font-semibold tabular-nums ${gainColor}">${fmtSignedYen(gain)} (${fmtPct(gainPct)})</p>`}
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
+              ${isCash
+                ? `<span>残高: <span class="text-slate-200 tabular-nums">${fmtYen(asset.shares)}</span></span><span>利回り <span class="text-slate-500">-</span></span>`
+                : `<span>保有: <span class="text-slate-200 tabular-nums">${Number(asset.shares).toLocaleString('ja-JP')}</span> ${isStock ? '株' : '口'} / 単価 <span class="text-slate-200 tabular-nums">¥${Number(asset.avgCost).toLocaleString('ja-JP')}</span></span>
+                   <span>利回り <span class="text-amber-300 font-semibold tabular-nums">${yieldPct.toFixed(2)}%</span></span>`}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =====================================================
+    // 画面4: 配当カレンダー描画
+    // =====================================================
+    function renderDividend() {
+      const monthlyTotals = Array(12).fill(0);
+      const monthlyDetails = Array.from({ length: 12 }, () => []);
+      let totalYear = 0;
+
+      assets.forEach(a => {
+        const { annualDiv } = calcAssetMetrics(a);
+        const months = Array.isArray(a.dividendMonths) ? a.dividendMonths : [];
+        if (annualDiv <= 0 || months.length === 0) return;
+
+        const perPayment = annualDiv / months.length;
+        totalYear += annualDiv;
+
+        months.forEach(m => {
+          if (m >= 1 && m <= 12) {
+            monthlyTotals[m - 1] += perPayment;
+            monthlyDetails[m - 1].push({ name: a.name, code: a.code, amount: perPayment });
+          }
+        });
+      });
+
+      document.getElementById('divTotalYear').textContent = fmtYen(totalYear);
+
+      const ctx = document.getElementById('dividendBarChart');
+      if (ctx) {
+        if (barChart) barChart.destroy();
+        barChart = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
+            datasets: [{
+              label: '予想配当',
+              data: monthlyTotals.map(v => Math.round(v)),
+              backgroundColor: monthlyTotals.map(v => v > 0 ? '#f59e0b' : 'rgba(51, 65, 85, 0.4)'),
+              borderRadius: 6,
+              borderSkipped: false
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#0f172a',
+                borderColor: '#334155',
+                borderWidth: 1,
+                callbacks: {
+                  label: (c) => ` ${fmtYen(c.raw)}`
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: '#94a3b8', font: { size: 10 } }
+              },
+              y: {
+                beginAtZero: true,
+                grid: { color: 'rgba(148, 163, 184, 0.1)' },
+                ticks: {
+                  color: '#94a3b8',
+                  font: { size: 10 },
+                  callback: (v) => '¥' + Number(v).toLocaleString('ja-JP')
+                }
+              }
+            }
+          }
+        });
+      }
+
+      const listEl = document.getElementById('dividendMonthList');
+      if (!listEl) return;
+
+      const activeMonths = monthlyDetails
+        .map((items, idx) => ({ month: idx + 1, total: monthlyTotals[idx], items }))
+        .filter(m => m.items.length > 0);
+
+      if (activeMonths.length === 0) {
+        listEl.innerHTML = `<div class="glass-card p-6 text-center text-slate-400 text-xs">配当受け取り予定が登録されていません。</div>`;
+        return;
+      }
+
+      listEl.innerHTML = activeMonths.map(m => `
+        <div class="glass-card p-3.5 space-y-2">
+          <div class="flex items-center justify-between border-b border-slate-800/80 pb-1.5">
+            <span class="text-xs font-bold text-amber-300">${m.month}月</span>
+            <span class="text-xs font-bold text-white tabular-nums">${fmtYen(m.total)}</span>
+          </div>
+          <div class="space-y-1">
+            ${m.items.map(it => `
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="text-slate-300 truncate pr-2">${it.name} <span class="text-slate-500">(${it.code})</span></span>
+                <span class="text-slate-200 font-medium tabular-nums shrink-0">${fmtYen(it.amount)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =====================================================
+    // 画面5: 追加・編集・削除・バックアップ
+    // =====================================================
+    function buildSectorSelect(selectId) {
+      const sel = document.getElementById(selectId);
+      if (!sel) return;
+      sel.innerHTML = SECTORS.map(s => `<option value="${s}">${s}</option>`).join('');
+    }
+
+    function buildMonthCheckboxes(containerId, namePrefix) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = Array.from({ length: 12 }, (_, i) => {
+        const m = i + 1;
+        return `
+          <label class="cursor-pointer">
+            <input type="checkbox" name="${namePrefix}" value="${m}" class="peer hidden" />
+            <span class="block text-center py-1.5 rounded-lg text-[11px] font-medium bg-slate-900 border border-slate-700/80 text-slate-400 peer-checked:bg-amber-500/20 peer-checked:border-amber-400/70 peer-checked:text-amber-300 transition">
+              ${m}月
+            </span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function updateFormHints(prefix) {
+      const type = document.getElementById(prefix + 'Type').value;
+      const sharesLabel = document.getElementById(prefix + 'SharesLabel');
+      const sharesCol = document.getElementById(prefix + 'SharesCol');
+      const avgCostCol = document.getElementById(prefix + 'AvgCostCol');
+      const currentPriceCol = document.getElementById(prefix + 'CurrentPriceCol');
+      const avgCostInput = document.getElementById(prefix + 'AvgCost');
+      const currentPriceInput = document.getElementById(prefix + 'CurrentPrice');
+      const dividendRow = document.getElementById(prefix + 'DividendRow');
+      const hint = document.getElementById(prefix + 'HintText');
+      const metaRow = document.getElementById(prefix + 'StockMetaRow');
+
+      if (type === '個別株') {
+        sharesLabel.textContent = '保有数(株)';
+        if (sharesCol) sharesCol.classList.remove('col-span-3');
+        if (avgCostCol) avgCostCol.classList.remove('hidden');
+        if (currentPriceCol) currentPriceCol.classList.remove('hidden');
+        if (avgCostInput) avgCostInput.required = true;
+        if (currentPriceInput) currentPriceInput.required = true;
+        if (dividendRow) dividendRow.classList.remove('hidden');
+        if (hint) hint.textContent = '※ 評価額は「保有数 × 現在値」で自動計算されます。';
+        if (metaRow) metaRow.classList.remove('hidden');
+      } else if (type === '預金・現金') {
+        sharesLabel.textContent = '金額 (円)';
+        if (sharesCol) sharesCol.classList.add('col-span-3');
+        if (avgCostCol) avgCostCol.classList.add('hidden');
+        if (currentPriceCol) currentPriceCol.classList.add('hidden');
+        if (avgCostInput) { avgCostInput.required = false; avgCostInput.value = '1'; }
+        if (currentPriceInput) { currentPriceInput.required = false; currentPriceInput.value = '1'; }
+        if (dividendRow) dividendRow.classList.add('hidden');
+        if (hint) hint.textContent = '※ 預金・現金は金額のみ入力すればOKです（損益・配当は0円）。';
+        if (metaRow) metaRow.classList.add('hidden');
+      } else {
+        sharesLabel.textContent = '保有口数';
+        if (sharesCol) sharesCol.classList.remove('col-span-3');
+        if (avgCostCol) avgCostCol.classList.remove('hidden');
+        if (currentPriceCol) currentPriceCol.classList.remove('hidden');
+        if (avgCostInput) avgCostInput.required = true;
+        if (currentPriceInput) currentPriceInput.required = true;
+        if (dividendRow) dividendRow.classList.remove('hidden');
+        if (hint) hint.textContent = '※ 投資信託は「1口=1円」換算の口数・単価（例: 1,000,000 × 1.24）で入力すると便利です。';
+        if (metaRow) metaRow.classList.add('hidden');
+      }
+    }
+
+    function getCheckedMonths(namePrefix) {
+      return Array.from(document.querySelectorAll(`input[name="${namePrefix}"]:checked`))
+        .map(el => Number(el.value))
+        .sort((a, b) => a - b);
+    }
+
+    function setCheckedMonths(namePrefix, selectedMonths) {
+      const set = new Set(selectedMonths || []);
+      document.querySelectorAll(`input[name="${namePrefix}"]`).forEach(el => {
+        el.checked = set.has(Number(el.value));
+      });
+    }
+
+    function handleAddAsset(e) {
+      e.preventDefault();
+      const type = document.getElementById('addType').value;
+      const isCash = type === '預金・現金';
+      const newAsset = {
+        id: 'asset-' + Date.now(),
+        name: document.getElementById('addName').value.trim(),
+        code: document.getElementById('addCode').value.trim(),
+        type,
+        sector: type === '個別株' ? document.getElementById('addSector').value : '',
+        cyclical: type === '個別株' ? document.getElementById('addCyclical').value : '',
+        shares: Number(document.getElementById('addShares').value) || 0,
+        avgCost: isCash ? 1 : (Number(document.getElementById('addAvgCost').value) || 0),
+        currentPrice: isCash ? 1 : (Number(document.getElementById('addCurrentPrice').value) || 0),
+        dividendPerShare: isCash ? 0 : (Number(document.getElementById('addDividend').value) || 0),
+        dividendMonths: isCash ? [] : getCheckedMonths('addMonth')
+      };
+
+      assets.push(newAsset);
+      saveAssets();
+      document.getElementById('addAssetForm').reset();
+      document.getElementById('addDividend').value = '0';
+      setCheckedMonths('addMonth', []);
+      updateFormHints('add');
+      renderAll();
+      showToast(`「${newAsset.name}」を追加しました`);
+      switchTab('holdings');
+    }
+
+    function openEditModal(id) {
+      const asset = assets.find(a => a.id === id);
+      if (!asset) return;
+
+      document.getElementById('editId').value = asset.id;
+      document.getElementById('editName').value = asset.name;
+      document.getElementById('editCode').value = asset.code;
+      document.getElementById('editType').value = asset.type;
+      document.getElementById('editSector').value = asset.sector || 'その他';
+      document.getElementById('editCyclical').value = asset.cyclical || '中立';
+      document.getElementById('editShares').value = asset.shares;
+      document.getElementById('editAvgCost').value = asset.avgCost;
+      document.getElementById('editCurrentPrice').value = asset.currentPrice;
+      document.getElementById('editDividend').value = asset.dividendPerShare || 0;
+      setCheckedMonths('editMonth', asset.dividendMonths || []);
+      updateFormHints('edit');
+
+      document.getElementById('editModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').classList.add('hidden');
+    }
+
+    function handleUpdateAsset(e) {
+      e.preventDefault();
+      const id = document.getElementById('editId').value;
+      const idx = assets.findIndex(a => a.id === id);
+      if (idx === -1) return;
+
+      const type = document.getElementById('editType').value;
+      const isCash = type === '預金・現金';
+      assets[idx] = {
+        ...assets[idx],
+        name: document.getElementById('editName').value.trim(),
+        code: document.getElementById('editCode').value.trim(),
+        type,
+        sector: type === '個別株' ? document.getElementById('editSector').value : '',
+        cyclical: type === '個別株' ? document.getElementById('editCyclical').value : '',
+        shares: Number(document.getElementById('editShares').value) || 0,
+        avgCost: isCash ? 1 : (Number(document.getElementById('editAvgCost').value) || 0),
+        currentPrice: isCash ? 1 : (Number(document.getElementById('editCurrentPrice').value) || 0),
+        dividendPerShare: isCash ? 0 : (Number(document.getElementById('editDividend').value) || 0),
+        dividendMonths: isCash ? [] : getCheckedMonths('editMonth')
+      };
+
+      saveAssets();
+      closeEditModal();
+      renderAll();
+      showToast('変更を保存しました');
+    }
+
+    function deleteCurrentAsset() {
+      const id = document.getElementById('editId').value;
+      const target = assets.find(a => a.id === id);
+      if (!target) return;
+      assets = assets.filter(a => a.id !== id);
+      saveAssets();
+      closeEditModal();
+      renderAll();
+      showToast(`「${target.name}」を削除しました`);
+    }
+
+    // JSONエクスポート / インポート
+    function exportJSON() {
+      try {
+        const dataStr = JSON.stringify(assets, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const dateStr = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `myportfolio_backup_${dateStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('JSONファイルを書き出しました');
+      } catch (e) {
+        showToast('書き出しに失敗しました');
+      }
+    }
+
+    function importJSON(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!Array.isArray(parsed)) throw new Error('Invalid format');
+          assets = parsed.map((a, idx) => ({
+            id: a.id || `asset-imp-${Date.now()}-${idx}`,
+            code: String(a.code || ''),
+            name: String(a.name || '名称未設定'),
+            type: a.type === '投資信託' ? '投資信託' : (a.type === '預金・現金' ? '預金・現金' : '個別株'),
+            sector: a.type === '個別株' ? String(a.sector || 'その他') : '',
+            cyclical: a.type === '個別株' ? String(a.cyclical || '中立') : '',
+            shares: Number(a.shares) || 0,
+            avgCost: a.type === '預金・現金' ? 1 : (Number(a.avgCost) || 0),
+            currentPrice: a.type === '預金・現金' ? 1 : (Number(a.currentPrice) || 0),
+            dividendPerShare: a.type === '預金・現金' ? 0 : (Number(a.dividendPerShare) || 0),
+            dividendMonths: a.type === '預金・現金' ? [] : (Array.isArray(a.dividendMonths) ? a.dividendMonths.map(Number) : [])
+          }));
+          saveAssets();
+          renderAll();
+          showToast(`${assets.length}件のデータを読み込みました`);
+        } catch (err) {
+          showToast('JSONの形式が正しくありません');
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // 初期化モーダル
+    function openResetModal() {
+      document.getElementById('resetModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeResetModal() {
+      document.getElementById('resetModal').classList.add('hidden');
+    }
+
+    function confirmResetData() {
+      assets = JSON.parse(JSON.stringify(DEFAULT_ASSETS));
+      saveAssets();
+      closeResetModal();
+      renderAll();
+      showToast('初期ダミーデータに戻しました');
+    }
+
+    // =====================================================
+    // Googleスプレッドシート（公開CSV）連携
+    // =====================================================
+    function loadSheetSettingsUI() {
+      const savedUrl = localStorage.getItem(SHEET_URL_KEY) || '';
+      const lastSync = localStorage.getItem(SHEET_SYNC_AT_KEY) || '';
+      const urlInput = document.getElementById('sheetCsvUrlInput');
+      const badge = document.getElementById('sheetSyncBadge');
+      const lastText = document.getElementById('sheetLastSyncText');
+
+      if (urlInput) urlInput.value = savedUrl;
+      if (badge) {
+        if (savedUrl) {
+          badge.textContent = 'URL設定済';
+          badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold';
+        } else {
+          badge.textContent = '未連携';
+          badge.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700/70';
+        }
+      }
+      if (lastText) {
+        lastText.textContent = lastSync ? `最終同期: ${lastSync}` : '最終同期: なし';
+      }
+    }
+
+    function toggleSheetGuide() {
+      const box = document.getElementById('sheetGuideBox');
+      if (box) box.classList.toggle('hidden');
+    }
+
+    function downloadTemplateCSV() {
+      const header = ['code', 'name', 'type', 'sector', 'cyclical', 'shares', 'avgCost', 'currentPrice', 'dividendPerShare', 'dividendMonths'];
+      const rows = assets.map(a => [
+        a.code,
+        a.name,
+        a.type,
+        a.sector || '',
+        a.cyclical || '',
+        a.shares,
+        a.avgCost,
+        a.currentPrice,
+        a.dividendPerShare || 0,
+        (Array.isArray(a.dividendMonths) ? a.dividendMonths.join('|') : '')
+      ]);
+      const csvLines = [header, ...rows].map(cols =>
+        cols.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
+      );
+      // Excel / Googleスプレッドシートで文字化けしないようBOM付きUTF-8で出力
+      const csvContent = '\uFEFF' + csvLines.join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'myportfolio_sheet_template.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('ひな形CSVをダウンロードしました');
+    }
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let cell = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            cell += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cell += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(cell.trim());
+            cell = '';
+          } else if (ch === '\r' || ch === '\n') {
+            if (ch === '\r' && next === '\n') i++;
+            row.push(cell.trim());
+            if (row.some(c => c !== '')) rows.push(row);
+            row = [];
+            cell = '';
+          } else {
+            cell += ch;
+          }
+        }
+      }
+      row.push(cell.trim());
+      if (row.some(c => c !== '')) rows.push(row);
+      return rows;
+    }
+
+    async function syncFromGoogleSheet() {
+      const urlInput = document.getElementById('sheetCsvUrlInput');
+      const btn = document.getElementById('sheetSyncBtn');
+      const url = (urlInput.value || '').trim();
+
+      if (!url) {
+        showToast('公開CSVのURLを入力してください');
+        return;
+      }
+
+      const originalHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '同期中...';
+
+      try {
+        const cacheBustUrl = url + (url.includes('?') ? '&' : '?') + '_t=' + Date.now();
+        const res = await fetch(cacheBustUrl);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const csvText = await res.text();
+        const rows = parseCSV(csvText);
+        if (rows.length < 2) throw new Error('データ行が見つかりません');
+
+        const headers = rows[0].map(h => h.replace(/^\uFEFF/, '').trim().toLowerCase());
+        const idxOf = (key) => headers.indexOf(key.toLowerCase());
+
+        const parsedAssets = rows.slice(1).map((cols, i) => {
+          const get = (key, fallback = '') => {
+            const idx = idxOf(key);
+            return idx >= 0 && cols[idx] !== undefined ? cols[idx] : fallback;
+          };
+          const rawType = get('type', '個別株');
+          const isCash = rawType.includes('現金') || rawType.includes('預金');
+          const type = isCash
+            ? '預金・現金'
+            : (rawType.includes('投資信託') ? '投資信託' : '個別株');
+          const rawMonths = get('dividendMonths', '');
+          const dividendMonths = isCash
+            ? []
+            : rawMonths
+                .split(/[|,\/\s]+/)
+                .map(Number)
+                .filter(n => !isNaN(n) && n >= 1 && n <= 12);
+
+          return {
+            id: `sheet-${get('code', i)}-${i}`,
+            code: String(get('code', '')),
+            name: String(get('name', '名称未設定')),
+            type,
+            sector: type === '個別株' ? String(get('sector', 'その他')) : '',
+            cyclical: type === '個別株' ? String(get('cyclical', '中立')) : '',
+            shares: Number(String(get('shares', '0')).replace(/,/g, '')) || 0,
+            avgCost: isCash ? 1 : (Number(String(get('avgCost', '0')).replace(/,/g, '')) || 0),
+            currentPrice: isCash ? 1 : (Number(String(get('currentPrice', '0')).replace(/,/g, '')) || 0),
+            dividendPerShare: isCash ? 0 : (Number(String(get('dividendPerShare', '0')).replace(/,/g, '')) || 0),
+            dividendMonths
+          };
+        }).filter(a => a.name && a.name !== '名称未設定');
+
+        if (parsedAssets.length === 0) throw new Error('有効な銘柄データがありません');
+
+        assets = parsedAssets;
+        saveAssets();
+
+        const now = new Date();
+        const stamp = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        localStorage.setItem(SHEET_URL_KEY, url);
+        localStorage.setItem(SHEET_SYNC_AT_KEY, stamp);
+
+        loadSheetSettingsUI();
+        renderAll();
+        showToast(`スプレッドシートから${assets.length}件同期しました`);
+      } catch (err) {
+        console.error('Sheet sync error:', err);
+        showToast('同期に失敗しました。公開URLとCSV形式を確認してください');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        lucide.createIcons();
+      }
+    }
+
+    // トースト通知
+    function showToast(msg) {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = 'toast-enter px-4 py-2 rounded-full bg-slate-800/95 border border-slate-600/80 text-xs font-semibold text-white shadow-xl whitespace-nowrap';
+      el.textContent = msg;
+      container.innerHTML = '';
+      container.appendChild(el);
+    }
+  </script>
+</body>
+</html>
