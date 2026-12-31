@@ -249,7 +249,7 @@
               <span id="analysisDivStockCount" class="text-[11px] text-slate-400">0銘柄対象</span>
             </div>
             <p class="text-[11px] text-slate-400 mt-0.5">
-              対象評価額 <span id="analysisDivTargetValue" class="tabular-nums text-slate-200 font-medium">¥0</span>
+              対象取得額 <span id="analysisDivTargetValue" class="tabular-nums text-slate-200 font-medium">¥0</span>
               ・配当 <span id="analysisTopDivTotal" class="tabular-nums text-slate-200 font-medium">¥0</span>
             </p>
           </div>
@@ -889,7 +889,7 @@
 
       const grossAnnualDiv = shares * dps;
       const annualDiv = afterTax ? grossAnnualDiv * (1 - TAX_RATE) : grossAnnualDiv;
-      const yieldPct = value > 0 ? (annualDiv / value) * 100 : 0;
+      const yieldPct = cost > 0 ? (annualDiv / cost) * 100 : 0;
 
       return { cost, value, gain, gainPct, grossAnnualDiv, annualDiv, yieldPct };
     }
@@ -993,7 +993,7 @@
 
       const totalGain = totalValue - totalCost;
       const totalGainPct = totalCost > 0 ? (totalGain / totalCost) * 100 : 0;
-      const portfolioYield = totalValue > 0 ? (totalAnnualDiv / totalValue) * 100 : 0;
+      const portfolioYield = totalCost > 0 ? (totalAnnualDiv / totalCost) * 100 : 0;
 
       document.getElementById('assetCountBadge').textContent = `${assets.length}銘柄`;
       document.getElementById('homeTotalValue').textContent = fmtYen(totalValue);
@@ -1150,7 +1150,7 @@
       const groupMap = new Map();
       let totalVal = 0;
       let totalDiv = 0;
-      let divTargetVal = 0;
+      let divTargetCost = 0;
       let divStockCount = 0;
 
       stocks.forEach(a => {
@@ -1158,7 +1158,7 @@
         totalVal += m.value;
         totalDiv += m.annualDiv;
         if (m.grossAnnualDiv > 0) {
-          divTargetVal += m.value;
+          divTargetCost += m.cost;
           divStockCount += 1;
         }
 
@@ -1172,12 +1172,12 @@
         groupMap.set(key, prev);
       });
 
-      const divYield = divTargetVal > 0 ? (totalDiv / divTargetVal) * 100 : 0;
+      const divYield = divTargetCost > 0 ? (totalDiv / divTargetCost) * 100 : 0;
       const yieldEl = document.getElementById('analysisDivYield');
       if (yieldEl) {
         yieldEl.textContent = divYield.toFixed(2) + '%';
         document.getElementById('analysisDivStockCount').textContent = `${divStockCount}銘柄対象`;
-        document.getElementById('analysisDivTargetValue').textContent = fmtYen(divTargetVal);
+        document.getElementById('analysisDivTargetValue').textContent = fmtYen(divTargetCost);
         document.getElementById('analysisTopDivTotal').textContent = fmtYen(totalDiv);
       }
 
